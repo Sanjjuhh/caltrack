@@ -1,13 +1,11 @@
 package com.caltrack.app.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,287 +13,275 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.caltrack.app.domain.DayHistory
+import com.caltrack.app.ui.CalTrackUiState
 import com.caltrack.app.ui.CalTrackViewModel
-import com.caltrack.app.ui.DailyHistoryItem
-import com.caltrack.app.ui.components.CalTrackTopBar
-import com.caltrack.app.ui.components.LogWeightDialog
-import com.caltrack.app.ui.components.WeightChartCard
-import com.caltrack.app.ui.theme.CalTrackBg
-import com.caltrack.app.ui.theme.CalTrackBorderSubtle
-import com.caltrack.app.ui.theme.CalTrackGreen
-import com.caltrack.app.ui.theme.CalTrackSurface
-import com.caltrack.app.ui.theme.CalTrackTextPrimary
-import com.caltrack.app.ui.theme.CalTrackTextSecondary
-import com.caltrack.app.ui.theme.CalTrackTextTertiary
-import java.text.NumberFormat
-import java.util.Locale
+import com.caltrack.app.ui.components.AppHeader
+import com.caltrack.app.ui.components.CalTrackCard
+import com.caltrack.app.ui.components.MacroPills
+import com.caltrack.app.ui.components.SectionLabel
+import com.caltrack.app.ui.components.formatInt
+import com.caltrack.app.ui.theme.GreenPrimary
+import com.caltrack.app.ui.theme.HistoryLine
+import com.caltrack.app.ui.theme.OfflineGreenText
+import com.caltrack.app.ui.theme.TextMuted
+import com.caltrack.app.ui.theme.TextPrimary
+import com.caltrack.app.ui.theme.TextSecondary
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.abs
 
 @Composable
 fun HistoryScreen(
-    viewModel: CalTrackViewModel,
-    onNavigateToProfile: () -> Unit
+    state: CalTrackUiState,
+    onToggleDay: (String) -> Unit,
+    onLogWeight: () -> Unit
 ) {
-    val weightsAsc by viewModel.allWeightsAsc.collectAsState()
-    val historyItems by viewModel.historyItems.collectAsState()
-    val profile by viewModel.userProfile.collectAsState()
-    val totalEntries by viewModel.totalDatabaseEntries.collectAsState()
-
-    var showLogWeightDialog by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CalTrackBg)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 0.dp)
     ) {
-        CalTrackTopBar(
-            screenTitle = "History",
-            onProfileClick = onNavigateToProfile
-        )
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Weight Trend Chart Card
-            item {
-                WeightChartCard(
-                    weights = weightsAsc,
-                    heightCm = profile.heightCm,
-                    onLogWeightClick = { showLogWeightDialog = true }
-                )
-            }
-
-            // Daily Logged History Section Title (single continuous list per reduced scope)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Daily Logged History",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CalTrackTextPrimary
-                    )
-                    Text(
-                        text = "Newest first",
-                        fontSize = 11.sp,
-                        color = CalTrackTextSecondary
-                    )
-                }
-            }
-
-            // History Items List
-            if (historyItems.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+        item {
+            AppHeader(subtitle = "History")
+            Spacer(Modifier.height(16.dp))
+            CalTrackCard {
+                SectionLabel("Weight progress")
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Column {
                         Text(
-                            text = "No history recorded yet.\nLog meals or weight to build your history.",
-                            fontSize = 13.sp,
-                            color = CalTrackTextSecondary,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            state.latestWeightKg?.let { String.format("%.1f", it) } ?: "--",
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text("kg current", color = TextSecondary, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    state.weekWeightChangeKg?.let { change ->
+                        val label = if (change > 0) "+${String.format("%.1f", change)}" else String.format("%.1f", change)
+                        Text(
+                            "$label kg this week",
+                            color = if (change <= 0) GreenPrimary else Color(0xFFEA580C),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
                         )
                     }
                 }
-            } else {
-                items(historyItems, key = { it.dateString }) { item ->
-                    DailyHistoryCard(item = item)
-                }
-            }
-
-            // Database summary footer matching Stitch
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                Spacer(Modifier.height(12.dp))
+                WeightChart(state)
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onLogWeight,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Storage,
-                        contentDescription = null,
-                        tint = CalTrackTextTertiary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text(
-                        text = "Stored on device • SQLite database: $totalEntries entries",
-                        fontSize = 11.sp,
-                        color = CalTrackTextSecondary
-                    )
+                    Text("+  Log Today's Weight", fontWeight = FontWeight.Bold)
                 }
             }
+            Spacer(Modifier.height(18.dp))
+            Text("Daily Logged History", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(Modifier.height(8.dp))
+        }
 
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
+        if (state.history.isEmpty()) {
+            item { Text("No history yet. Log a meal or weight to get started.", color = TextSecondary) }
+        } else {
+            items(state.history, key = { it.dateString }) { day ->
+                DayCard(
+                    day = day,
+                    today = state.todayDate,
+                    expanded = day.dateString in state.expandedDates,
+                    onToggle = { onToggleDay(day.dateString) }
+                )
+                Spacer(Modifier.height(10.dp))
             }
         }
-    }
 
-    if (showLogWeightDialog) {
-        val latestWeight = weightsAsc.lastOrNull()?.weightKg
-        LogWeightDialog(
-            heightCm = profile.heightCm,
-            currentWeightKg = latestWeight,
-            onDismiss = { showLogWeightDialog = false },
-            onSaveWeight = { newWeight ->
-                viewModel.logWeight(
-                    weightKg = newWeight,
-                    onSuccess = { showLogWeightDialog = false }
+        item {
+            Row(
+                modifier = Modifier.padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Outlined.Lock, contentDescription = null, tint = OfflineGreenText, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Stored on device · SQLite database · ${state.history.sumOf { it.meals.size } + state.weights.size} entries",
+                    color = TextMuted,
+                    fontSize = 11.sp
                 )
             }
-        )
+        }
     }
 }
 
 @Composable
-private fun DailyHistoryCard(item: DailyHistoryItem) {
-    var expanded by remember { mutableStateOf(false) }
-    val numberFormatter = NumberFormat.getNumberInstance(Locale.US)
-    val formattedCals = numberFormatter.format(item.totalCalories)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CalTrackSurface)
-            .border(1.dp, CalTrackBorderSubtle, RoundedCornerShape(14.dp))
-            .padding(14.dp)
-    ) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.displayDate,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CalTrackTextPrimary
-                    )
-                    if (item.weightKg != null && item.bmi != null) {
-                        Text(
-                            text = "${item.weightKg} kg • BMI ${item.bmi}",
-                            fontSize = 11.sp,
-                            color = CalTrackTextSecondary,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
+private fun DayCard(
+    day: DayHistory,
+    today: String,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val date = LocalDate.parse(day.dateString)
+    val title = when {
+        day.dateString == today -> "Today"
+        date == LocalDate.parse(today).minusDays(1) -> "Yesterday"
+        else -> date.dayOfWeek.name.lowercase().replaceFirstChar { it.titlecase() }
+    }
+    CalTrackCard {
+        Column(Modifier.clickable(onClick = onToggle)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(date.format(CalTrackViewModel.shortDateFormatter), color = TextMuted, fontSize = 12.sp)
                 }
-
                 Column(horizontalAlignment = Alignment.End) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = formattedCals,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CalTrackGreen
-                        )
-                        Text(
-                            text = " kcal",
-                            fontSize = 11.sp,
-                            color = CalTrackTextSecondary,
-                            modifier = Modifier.padding(start = 2.dp)
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clickable { expanded = !expanded }
-                            .padding(top = 2.dp)
-                    ) {
-                        Text(
-                            text = "${item.meals.size} meals",
-                            fontSize = 11.sp,
-                            color = CalTrackTextSecondary
-                        )
-                        Icon(
-                            imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Expand",
-                            tint = CalTrackTextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Text("${formatInt(day.calories)} kcal", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text("${day.meals.size} meals", color = TextSecondary, fontSize = 12.sp)
                 }
+                Icon(
+                    Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.rotate(if (expanded) 180f else 0f)
+                )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Macro summary line
-            Text(
-                text = "P: ${item.totalProtein}g • C: ${item.totalCarbs}g • F: ${item.totalFat}g",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = CalTrackTextSecondary
-            )
-
-            AnimatedVisibility(visible = expanded) {
-                Column(modifier = Modifier.padding(top = 10.dp)) {
-                    HorizontalDivider(color = CalTrackBorderSubtle, thickness = 1.dp)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    item.meals.forEach { meal ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = meal.title,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = CalTrackTextPrimary
-                                )
-                                Text(
-                                    text = "${meal.mealType} • ${meal.proteinGrams}g P • ${meal.carbsGrams}g C • ${meal.fatGrams}g F",
-                                    fontSize = 10.sp,
-                                    color = CalTrackTextSecondary
-                                )
-                            }
-                            Text(
-                                text = "${meal.calories} kcal",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CalTrackTextPrimary
+            if (day.weightKg != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${String.format("%.1f", day.weightKg)} kg" +
+                        (day.bmi?.let { "  ·  BMI ${String.format("%.1f", it)}" } ?: ""),
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            MacroPills(day.proteinG, day.carbsG, day.fatsG)
+        }
+        if (expanded) {
+            Spacer(Modifier.height(10.dp))
+            if (day.meals.isEmpty()) {
+                Text("No meals logged this day.", color = TextSecondary, fontSize = 13.sp)
+            } else {
+                day.meals.forEach { meal ->
+                    Row(
+                        modifier = Modifier.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!meal.imageUri.isNullOrBlank()) {
+                            AsyncImage(
+                                model = meal.imageUri,
+                                contentDescription = meal.title,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(10.dp)),
+                                contentScale = ContentScale.Crop
                             )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(meal.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("${meal.mealType} · ${meal.calories} kcal", color = TextMuted, fontSize = 11.sp)
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeightChart(state: CalTrackUiState) {
+    val points = state.weights
+    if (points.size < 2) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFFF0FDF4)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Log at least two weigh-ins to see the chart.", color = TextSecondary, fontSize = 13.sp)
+        }
+        return
+    }
+
+    val min = points.minOf { it.weightKg }
+    val max = points.maxOf { it.weightKg }
+    val span = (max - min).let { if (it < 1.0) 1.0 else it }
+
+    Column {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFFF0FDF4))
+        ) {
+            val left = 12f
+            val right = size.width - 12f
+            val top = 16f
+            val bottom = size.height - 16f
+            val path = Path()
+            val fill = Path()
+            points.forEachIndexed { index, entry ->
+                val x = left + (right - left) * index / (points.lastIndex.toFloat())
+                val y = bottom - ((entry.weightKg - min) / span).toFloat() * (bottom - top)
+                if (index == 0) {
+                    path.moveTo(x, y)
+                    fill.moveTo(x, bottom)
+                    fill.lineTo(x, y)
+                } else {
+                    path.lineTo(x, y)
+                    fill.lineTo(x, y)
+                }
+                if (index == points.lastIndex) {
+                    fill.lineTo(x, bottom)
+                    fill.close()
+                }
+            }
+            drawPath(fill, color = HistoryLine.copy(alpha = 0.25f))
+            drawPath(path, color = HistoryLine, style = Stroke(width = 5f))
+            val last = points.last()
+            val lastX = right
+            val lastY = bottom - ((last.weightKg - min) / span).toFloat() * (bottom - top)
+            drawCircle(GreenPrimary, radius = 8f, center = Offset(lastX, lastY))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val zone = ZoneId.systemDefault()
+            val first = Instant.ofEpochMilli(points.first().timestampMillis).atZone(zone).toLocalDate()
+            val last = Instant.ofEpochMilli(points.last().timestampMillis).atZone(zone).toLocalDate()
+            Text(first.format(CalTrackViewModel.chartDateFormatter), color = TextMuted, fontSize = 11.sp)
+            Text("Today", color = TextMuted, fontSize = 11.sp)
+            if (abs(first.toEpochDay() - last.toEpochDay()) > 0) {
+                // keep trailing label simple
             }
         }
     }

@@ -6,463 +6,245 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Storage
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.caltrack.app.ui.CalTrackViewModel
-import com.caltrack.app.ui.components.BmiGaugeCard
-import com.caltrack.app.ui.components.CalTrackTopBar
-import com.caltrack.app.ui.theme.CalTrackBg
-import com.caltrack.app.ui.theme.CalTrackBorder
-import com.caltrack.app.ui.theme.CalTrackGreen
-import com.caltrack.app.ui.theme.CalTrackGreenBg
-import com.caltrack.app.ui.theme.CalTrackGreenDark
-import com.caltrack.app.ui.theme.CalTrackSurface
-import com.caltrack.app.ui.theme.CalTrackTextPrimary
-import com.caltrack.app.ui.theme.CalTrackTextSecondary
-import kotlinx.coroutines.launch
+import com.caltrack.app.domain.BiologicalSex
+import com.caltrack.app.domain.BmiCalculator
+import com.caltrack.app.domain.BmiCategory
+import com.caltrack.app.ui.CalTrackUiState
+import com.caltrack.app.ui.components.AppHeader
+import com.caltrack.app.ui.components.CalTrackCard
+import com.caltrack.app.ui.components.SectionLabel
+import com.caltrack.app.ui.theme.ChipBackground
+import com.caltrack.app.ui.theme.GreenPrimary
+import com.caltrack.app.ui.theme.NormalGreen
+import com.caltrack.app.ui.theme.ObeseRed
+import com.caltrack.app.ui.theme.OverweightYellow
+import com.caltrack.app.ui.theme.TextMuted
+import com.caltrack.app.ui.theme.TextPrimary
+import com.caltrack.app.ui.theme.TextSecondary
+import com.caltrack.app.ui.theme.UnderweightBlue
 
 @Composable
 fun ProfileScreen(
-    viewModel: CalTrackViewModel
+    state: CalTrackUiState,
+    onHeight: (String) -> Unit,
+    onWeight: (String) -> Unit,
+    onAge: (String) -> Unit,
+    onSex: (BiologicalSex) -> Unit,
+    onSave: () -> Unit
 ) {
-    val profile by viewModel.userProfile.collectAsState()
-    val latestWeight by viewModel.latestWeight.collectAsState()
+    val form = state.profileForm
+    val height = form.heightCm.toIntOrNull()
+    val weight = form.weightKg.replace(',', '.').toDoubleOrNull()
+    val liveBmi = if (height != null && weight != null) BmiCalculator.calculate(weight, height) else state.bmi
+    val liveCategory = liveBmi?.let { BmiCategory.from(it) } ?: state.bmiCategory
 
-    var heightText by remember(profile.heightCm) {
-        mutableStateOf(profile.heightCm.toInt().toString())
-    }
-    var ageText by remember(profile.age) {
-        mutableStateOf(profile.age?.toString() ?: "")
-    }
-    var selectedSex by remember(profile.biologicalSex) {
-        mutableStateOf(profile.biologicalSex)
-    }
-
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    val sexOptions = listOf("Male", "Female", "Prefer not")
-
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CalTrackBg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 24.dp)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            CalTrackTopBar(screenTitle = "Profile")
+        AppHeader(subtitle = "Profile")
+        Spacer(Modifier.height(16.dp))
+        Text("Profile & Health Metrics", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Text(
+            "Used to compute your BMI. Stored 100% locally.",
+            color = TextSecondary,
+            fontSize = 13.sp
+        )
+        Spacer(Modifier.height(14.dp))
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // BMI Gauge Card
-                item {
-                    BmiGaugeCard(
-                        heightCm = profile.heightCm,
-                        currentWeightKg = latestWeight?.weightKg
+        CalTrackCard {
+            SectionLabel("Current indicator")
+            Spacer(Modifier.height(6.dp))
+            liveCategory?.let {
+                Text(
+                    "${it.label} (${it.rangeLabel})",
+                    color = categoryColor(it),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+            }
+            Text(
+                liveBmi?.let { String.format("%.1f", it) } ?: "--",
+                fontSize = 42.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
+            )
+            Text("BMI", color = TextMuted, fontSize = 13.sp)
+            Spacer(Modifier.height(12.dp))
+            BmiSpectrum(liveBmi)
+            Spacer(Modifier.height(8.dp))
+            Text("BMI = weight (kg) / [height (m)]²", color = TextMuted, fontSize = 11.sp)
+            if (height != null && weight != null) {
+                Text(
+                    "Calculated from: Height ${height} cm  ·  Latest Weight ${String.format("%.1f", weight)} kg",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text("Physical Attributes", fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = form.heightCm,
+            onValueChange = onHeight,
+            label = { Text("Height") },
+            suffix = { Text("cm") },
+            supportingText = { Text("Required for BMI") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = form.weightKg,
+            onValueChange = onWeight,
+            label = { Text("Latest Weight") },
+            suffix = { Text("kg") },
+            supportingText = { Text("Auto-syncs from meal scale logs") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = form.age,
+            onValueChange = onAge,
+            label = { Text("Age") },
+            suffix = { Text("years") },
+            supportingText = { Text("Optional") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Spacer(Modifier.height(10.dp))
+        SectionLabel("Biological Sex")
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            BiologicalSex.entries.forEach { sex ->
+                val selected = form.sex == sex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) GreenPrimary else ChipBackground)
+                        .clickable { onSex(sex) }
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        sex.label,
+                        color = if (selected) Color.White else TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-                }
-
-                // Physical Attributes Form Card
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(CalTrackSurface)
-                            .border(1.dp, CalTrackBorder, RoundedCornerShape(16.dp))
-                            .padding(18.dp)
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Physical Attributes",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CalTrackTextPrimary
-                                )
-                                // Metric label indicator (metric only per reduced scope)
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(CalTrackGreenBg)
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "Metric (cm, kg)",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = CalTrackGreenDark
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            // Height Input
-                            Text(
-                                text = "Height * (Required for BMI)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = CalTrackTextSecondary
-                            )
-                            OutlinedTextField(
-                                value = heightText,
-                                onValueChange = {
-                                    heightText = it.filter { char -> char.isDigit() }
-                                    errorMessage = null
-                                },
-                                suffix = { Text("cm") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp, bottom = 10.dp)
-                            )
-
-                            // Latest Weight Display / Input
-                            Text(
-                                text = "Latest Weight (Auto-syncs from weight entries)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = CalTrackTextSecondary
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp, bottom = 10.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFF8FAFC))
-                                    .border(1.dp, CalTrackBorder, RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${latestWeight?.weightKg ?: 74.2f} kg",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = CalTrackTextPrimary
-                                    )
-                                    Text(
-                                        text = latestWeight?.timeFormatted ?: "Today",
-                                        fontSize = 11.sp,
-                                        color = CalTrackTextSecondary
-                                    )
-                                }
-                            }
-
-                            // Age Input
-                            Text(
-                                text = "Age (Optional)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = CalTrackTextSecondary
-                            )
-                            OutlinedTextField(
-                                value = ageText,
-                                onValueChange = {
-                                    ageText = it.filter { char -> char.isDigit() }
-                                    errorMessage = null
-                                },
-                                suffix = { Text("years") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp, bottom = 12.dp)
-                            )
-
-                            // Biological Sex Selection
-                            Text(
-                                text = "Biological Sex (Optional - Calibrates BMI metrics)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = CalTrackTextSecondary
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 6.dp, bottom = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                sexOptions.forEach { sex ->
-                                    val isSelected = selectedSex == sex
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isSelected) CalTrackGreen else CalTrackGreenBg)
-                                            .clickable { selectedSex = sex }
-                                            .padding(vertical = 10.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                            }
-                                            Text(
-                                                text = sex,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isSelected) Color.White else CalTrackGreenDark
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (errorMessage != null) {
-                                Text(
-                                    text = errorMessage!!,
-                                    color = Color.Red,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(bottom = 8.dp)
-                                )
-                            }
-
-                            // Save Profile to SQLite Button
-                            Button(
-                                onClick = {
-                                    val h = heightText.toFloatOrNull()
-                                    if (h == null || h < 60f || h > 260f) {
-                                        errorMessage = "Please enter valid height (60 - 260 cm)"
-                                        return@Button
-                                    }
-                                    val a = ageText.toIntOrNull()
-
-                                    viewModel.updateProfile(
-                                        heightCm = h,
-                                        age = a,
-                                        biologicalSex = selectedSex,
-                                        onSuccess = {
-                                            errorMessage = null
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar("Profile saved to SQLite successfully!")
-                                            }
-                                        },
-                                        onError = { errorMessage = it }
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = CalTrackGreen),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Save,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Save Profile to SQLite",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Runtime & Storage Info Card (Offline Core)
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(CalTrackSurface)
-                            .border(1.dp, CalTrackBorder, RoundedCornerShape(16.dp))
-                            .padding(18.dp)
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Runtime & Storage",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CalTrackTextPrimary
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(CalTrackGreenBg)
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "Offline Core",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = CalTrackGreenDark
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            // Gemini Vision row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = Color(0xFF8B5CF6),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column {
-                                        Text(
-                                            text = "Gemini 2.0 Flash Vision",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = CalTrackTextPrimary
-                                        )
-                                        Text(
-                                            text = "API Key Configured via ENV",
-                                            fontSize = 11.sp,
-                                            color = CalTrackTextSecondary
-                                        )
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(CalTrackGreenBg)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "Ready",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = CalTrackGreenDark
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // Room SQLite row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Storage,
-                                        contentDescription = null,
-                                        tint = CalTrackGreen,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column {
-                                        Text(
-                                            text = "Room SQLite Engine",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = CalTrackTextPrimary
-                                        )
-                                        Text(
-                                            text = "caltrack.db • Zero telemetry • Local device boundary",
-                                            fontSize = 11.sp,
-                                            color = CalTrackTextSecondary
-                                        )
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFFF1F5F9))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "v2.6",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = CalTrackTextSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(20.dp))
                 }
             }
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(16.dp)
-        )
+        form.error?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = ObeseRed, fontSize = 13.sp)
+        }
+        if (form.saved) {
+            Spacer(Modifier.height(8.dp))
+            Text("Profile saved locally.", color = GreenPrimary, fontSize = 13.sp)
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = onSave,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Text("Save Profile to SQLite", fontWeight = FontWeight.Bold)
+        }
     }
+}
+
+@Composable
+private fun BmiSpectrum(bmi: Double?) {
+    Box(Modifier.fillMaxWidth().height(28.dp)) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(UnderweightBlue, NormalGreen, OverweightYellow, ObeseRed)
+                    )
+                )
+        )
+        val clamped = ((bmi ?: 18.5) - 15.0) / (40.0 - 15.0)
+        val fraction = clamped.toFloat().coerceIn(0.02f, 0.98f)
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxWidth(fraction)
+                .height(28.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .border(2.dp, Color.White, CircleShape)
+                    .clip(CircleShape)
+                    .background(categoryColor(bmi?.let { BmiCategory.from(it) }))
+            )
+        }
+        Row(
+            Modifier
+                .align(Alignment.BottomStart)
+                .offset(y = 14.dp)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("18.5", fontSize = 10.sp, color = TextMuted)
+            Text("25.0", fontSize = 10.sp, color = TextMuted)
+            Text("30.0", fontSize = 10.sp, color = TextMuted)
+        }
+    }
+    Spacer(Modifier.height(18.dp))
+}
+
+private fun categoryColor(category: BmiCategory?): Color = when (category) {
+    BmiCategory.Underweight -> UnderweightBlue
+    BmiCategory.Normal -> NormalGreen
+    BmiCategory.Overweight -> OverweightYellow
+    BmiCategory.Obese -> ObeseRed
+    null -> TextSecondary
 }

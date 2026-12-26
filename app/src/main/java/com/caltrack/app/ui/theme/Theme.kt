@@ -3,27 +3,24 @@ package com.caltrack.app.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 
-private val LightColorScheme = lightColorScheme(
-    primary = CalTrackGreen,
-    onPrimary = CalTrackSurface,
-    primaryContainer = CalTrackGreenLight,
-    onPrimaryContainer = CalTrackGreenDeep,
-    background = CalTrackBg,
-    onBackground = CalTrackTextPrimary,
-    surface = CalTrackSurface,
-    onSurface = CalTrackTextPrimary,
-    outline = CalTrackBorder,
-    outlineVariant = CalTrackBorderSubtle
+private val ColorScheme = lightColorScheme(
+    primary = GreenPrimary,
+    onPrimary = Color.White,
+    secondary = SnapGradientStart,
+    background = PageBackground,
+    surface = CardSurface,
+    onBackground = TextPrimary,
+    onSurface = TextPrimary,
+    error = ObeseRed
 )
 
 @Composable
-fun CalTrackTheme(
-    content: @Composable () -> Unit
-) {
+fun CalTrackTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = LightColorScheme,
-        typography = Typography,
+        colorScheme = ColorScheme,
+        typography = CalTrackTypography,
         content = content
     )
 }
