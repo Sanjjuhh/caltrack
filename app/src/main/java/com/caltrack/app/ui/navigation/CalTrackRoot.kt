@@ -160,6 +160,7 @@ fun CalTrackRoot(viewModel: CalTrackViewModel) {
                     onProtein = viewModel::updateSnapProtein,
                     onCarbs = viewModel::updateSnapCarbs,
                     onFats = viewModel::updateSnapFats,
+                    onRetry = viewModel::retryAnalysis,
                     onSave = {
                         viewModel.saveSnap {
                             navController.navigate("today") {

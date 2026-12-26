@@ -19,6 +19,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +41,8 @@ data class SnapDraft(
     val confidence: Double? = null,
     val analyzing: Boolean = false,
     val error: String? = null,
-    val saveError: String? = null
+    val saveError: String? = null,
+    val canRetry: Boolean = false
 )
 
 data class ProfileForm(
@@ -96,6 +98,7 @@ class CalTrackViewModel(
     private val profileForm = MutableStateFlow(ProfileForm())
     private val weightDialog = MutableStateFlow(Triple(false, "", null as String?))
     private var profileHydrated = false
+    private var lastImageBytes: ByteArray? = null
 
     private data class StoreSlice(
         val meals: List<MealEntity>,
@@ -240,29 +243,41 @@ class CalTrackViewModel(
     fun updateSnapFats(value: Int) = snap.update { it.copy(fatsG = value.coerceAtLeast(0), saveError = null) }
 
     fun resetSnap() {
+        lastImageBytes = null
         snap.value = SnapDraft()
     }
 
     fun onImageError(message: String) {
-        snap.update { it.copy(analyzing = false, error = message) }
+        lastImageBytes = null
+        snap.update { it.copy(analyzing = false, error = message, canRetry = false) }
+    }
+
+    fun retryAnalysis() {
+        val uri = snap.value.imageUri ?: return
+        val bytes = lastImageBytes ?: return
+        analyzeImage(uri, bytes)
     }
 
     fun analyzeImage(uri: String, jpegBytes: ByteArray) {
         if (jpegBytes.isEmpty()) {
+            lastImageBytes = null
             snap.value = SnapDraft(
                 imageUri = uri,
                 mealType = defaultMealType(),
                 timestampMillis = System.currentTimeMillis(),
                 analyzing = false,
-                error = "Could not read that image"
+                error = "Could not read that image",
+                canRetry = false
             )
             return
         }
+        lastImageBytes = jpegBytes
         snap.value = SnapDraft(
             imageUri = uri,
             mealType = defaultMealType(),
             timestampMillis = System.currentTimeMillis(),
-            analyzing = true
+            analyzing = true,
+            canRetry = true
         )
         viewModelScope.launch {
             try {
@@ -277,14 +292,18 @@ class CalTrackViewModel(
                         carbsG = estimate.carbsG.coerceAtLeast(0),
                         fatsG = estimate.fatsG.coerceAtLeast(0),
                         confidence = estimate.confidence,
-                        error = null
+                        error = null,
+                        canRetry = false
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 snap.update {
                     it.copy(
                         analyzing = false,
-                        error = t.message ?: "Could not analyze this photo"
+                        error = t.message ?: "Could not analyze this photo. Please try again.",
+                        canRetry = lastImageBytes != null
                     )
                 }
             }

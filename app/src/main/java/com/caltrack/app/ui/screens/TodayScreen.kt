@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.caltrack.app.data.local.entity.MealEntity
+import com.caltrack.app.data.remote.GeminiFoodAnalyzer
 import com.caltrack.app.domain.BmiCategory
 import com.caltrack.app.ui.CalTrackUiState
 import com.caltrack.app.ui.CalTrackViewModel
@@ -164,7 +165,7 @@ fun TodayScreen(
                             .background(Color.White.copy(alpha = 0.2f))
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("GEMINI 2.0", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(GeminiFoodAnalyzer.modelShortDisplayName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Text(

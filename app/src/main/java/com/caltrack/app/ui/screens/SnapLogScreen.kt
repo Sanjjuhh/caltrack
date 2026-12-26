@@ -1,6 +1,7 @@
 package com.caltrack.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Restaurant
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.caltrack.app.data.remote.GeminiFoodAnalyzer
 import com.caltrack.app.domain.MealType
 import com.caltrack.app.ui.CalTrackViewModel
 import com.caltrack.app.ui.SnapDraft
@@ -58,6 +61,8 @@ import com.caltrack.app.ui.components.NumberStepper
 import com.caltrack.app.ui.components.SectionLabel
 import com.caltrack.app.ui.theme.CarbsColor
 import com.caltrack.app.ui.theme.ChipBackground
+import com.caltrack.app.ui.theme.ErrorBg
+import com.caltrack.app.ui.theme.ErrorText
 import com.caltrack.app.ui.theme.FatsColor
 import com.caltrack.app.ui.theme.GreenPrimary
 import com.caltrack.app.ui.theme.ObeseRed
@@ -85,6 +90,7 @@ fun SnapLogScreen(
     onProtein: (Int) -> Unit,
     onCarbs: (Int) -> Unit,
     onFats: (Int) -> Unit,
+    onRetry: () -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -104,6 +110,13 @@ fun SnapLogScreen(
         Spacer(Modifier.height(16.dp))
 
         if (snap.imageUri == null) {
+            snap.error?.let { error ->
+                ErrorBanner(
+                    message = error,
+                    showManualHint = false
+                )
+                Spacer(Modifier.height(12.dp))
+            }
             CalTrackCard {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.Restaurant, contentDescription = null, tint = TextMuted, modifier = Modifier.size(48.dp))
@@ -139,7 +152,7 @@ fun SnapLogScreen(
                         .background(ChipBackground)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text("GEMINI 2.0 FLASH", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                    Text(GeminiFoodAnalyzer.modelDisplayName, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
                 }
                 Text(
                     "${String.format("%.1f", confidence * 100)}% Confidence",
@@ -177,7 +190,11 @@ fun SnapLogScreen(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
-                    if (snap.analyzing) "Analyzing…" else "Captured & Analysed",
+                    when {
+                        snap.analyzing -> "Analyzing…"
+                        snap.error != null -> "Analysis Failed"
+                        else -> "Captured & Analysed"
+                    },
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
@@ -206,9 +223,13 @@ fun SnapLogScreen(
             }
         }
 
-        snap.error?.let {
+        snap.error?.let { error ->
             Spacer(Modifier.height(12.dp))
-            Text(it, color = ObeseRed, fontSize = 13.sp)
+            ErrorBanner(
+                message = error,
+                showManualHint = true,
+                onRetry = if (snap.canRetry && !snap.analyzing) onRetry else null
+            )
         }
 
         Spacer(Modifier.height(16.dp))
@@ -339,6 +360,63 @@ fun SnapLogScreen(
             dismissButton = { TextButton(onClick = { showTime = false }) { Text("Cancel") } }
         ) {
             Box(Modifier.padding(16.dp)) { TimePicker(state = timeState) }
+        }
+    }
+}
+
+@Composable
+private fun ErrorBanner(
+    message: String,
+    showManualHint: Boolean,
+    onRetry: (() -> Unit)? = null
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ErrorBg)
+            .border(1.dp, ObeseRed.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(
+                Icons.Outlined.ErrorOutline,
+                contentDescription = "Error",
+                tint = ObeseRed,
+                modifier = Modifier.size(20.dp).padding(top = 1.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Couldn't analyze photo",
+                    fontWeight = FontWeight.SemiBold,
+                    color = ErrorText,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    message,
+                    color = ErrorText,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+                if (showManualHint) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "You can retry or enter the meal details manually below.",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+        if (onRetry != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                OutlinedButton(onClick = onRetry) {
+                    Text("Retry", color = ErrorText, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }

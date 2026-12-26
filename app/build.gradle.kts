@@ -14,9 +14,17 @@ val localProperties = Properties().apply {
 }
 
 val geminiApiKey: String =
-    System.getenv("GEMINI_API_KEY")
-        ?: localProperties.getProperty("GEMINI_API_KEY")
+    sequenceOf(
+        System.getenv("GEMINI_API_KEY"),
+        localProperties.getProperty("GEMINI_API_KEY")
+    )
+        .mapNotNull { it?.trim() }
+        .firstOrNull { it.isNotEmpty() }
         ?: ""
+
+val escapedGeminiApiKey: String = geminiApiKey
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 
 android {
     namespace = "com.caltrack.app"
@@ -28,7 +36,7 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
+        buildConfigField("String", "GEMINI_API_KEY", "\"$escapedGeminiApiKey\"")
     }
 
     buildTypes {
