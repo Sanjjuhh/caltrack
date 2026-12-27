@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lock
@@ -32,6 +34,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -48,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -83,6 +87,7 @@ fun SnapLogScreen(
     snap: SnapDraft,
     onTakePhoto: () -> Unit,
     onGallery: () -> Unit,
+    onManualEntry: () -> Unit,
     onTitleChange: (String) -> Unit,
     onMealType: (MealType) -> Unit,
     onTimeChange: (Long) -> Unit,
@@ -102,6 +107,7 @@ fun SnapLogScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
             .padding(bottom = 24.dp)
@@ -134,6 +140,21 @@ fun SnapLogScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("Gallery")
                         }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    TextButton(onClick = onManualEntry) {
+                        Icon(
+                            Icons.Outlined.Add,
+                            contentDescription = null,
+                            tint = GreenPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Enter Calories Manually",
+                            color = GreenPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
@@ -238,6 +259,17 @@ fun SnapLogScreen(
         OutlinedTextField(
             value = snap.title,
             onValueChange = onTitleChange,
+            placeholder = { Text("e.g., Grilled chicken salad", color = TextMuted) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = GreenPrimary,
+                unfocusedBorderColor = Color(0xFFCBD5E1),
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary,
+                cursorColor = GreenPrimary,
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White
+            ),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -270,8 +302,15 @@ fun SnapLogScreen(
         Spacer(Modifier.height(16.dp))
         CalTrackCard {
             SectionLabel("Total Energy")
+            Spacer(Modifier.height(6.dp))
             NumberStepper(value = snap.calories, onChange = onCalories, step = 10)
-            Text("kcal", color = TextSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(),)
+            Text(
+                "kcal",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(Modifier.height(12.dp))
             MacroBalanceBar(snap.proteinG, snap.carbsG, snap.fatsG)
         }
@@ -492,7 +531,16 @@ private fun MacroStepperCard(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(label, color = color, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-        NumberStepper(value = value, onChange = onChange, step = 1, valueColor = color)
+        Spacer(Modifier.height(6.dp))
+        NumberStepper(
+            value = value,
+            onChange = onChange,
+            step = 1,
+            valueColor = color,
+            textSize = 18.sp,
+            buttonSize = 26.dp
+        )
+        Spacer(Modifier.height(2.dp))
         Text("g", color = TextMuted, fontSize = 11.sp)
     }
 }

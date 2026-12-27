@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,9 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.caltrack.app.ui.theme.CardSurface
@@ -46,7 +50,7 @@ val CardShape = RoundedCornerShape(24.dp)
 @Composable
 fun CalTrackCard(
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+    content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -55,7 +59,12 @@ fun CalTrackCard(
         shadowElevation = 2.dp,
         tonalElevation = 0.dp
     ) {
-        Box(Modifier.padding(16.dp)) { content() }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            content = content
+        )
     }
 }
 
@@ -64,7 +73,9 @@ fun AppHeader(
     subtitle: String
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -126,14 +137,16 @@ fun NumberStepper(
     onChange: (Int) -> Unit,
     step: Int = 1,
     modifier: Modifier = Modifier,
-    valueColor: Color = TextPrimary
+    valueColor: Color = TextPrimary,
+    textSize: TextUnit = 28.sp,
+    buttonSize: Dp = 36.dp
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        StepperButton("–") { onChange((value - step).coerceAtLeast(0)) }
+        StepperButton("–", buttonSize) { onChange((value - step).coerceAtLeast(0)) }
         BasicTextField(
             value = value.toString(),
             onValueChange = { raw ->
@@ -142,29 +155,37 @@ fun NumberStepper(
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
+            cursorBrush = SolidColor(valueColor),
             textStyle = androidx.compose.ui.text.TextStyle(
-                fontSize = 28.sp,
+                fontSize = textSize,
                 fontWeight = FontWeight.Bold,
                 color = valueColor,
                 textAlign = TextAlign.Center
             ),
-            modifier = Modifier.width(96.dp)
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp)
         )
-        StepperButton("+") { onChange(value + step) }
+        StepperButton("+", buttonSize) { onChange(value + step) }
     }
 }
 
 @Composable
-fun StepperButton(label: String, onClick: () -> Unit) {
+fun StepperButton(label: String, size: Dp = 36.dp, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(size)
             .clip(CircleShape)
             .background(ChipBackground)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, fontSize = 20.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
+        Text(
+            label,
+            fontSize = if (size < 32.dp) 16.sp else 20.sp,
+            color = TextSecondary,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 

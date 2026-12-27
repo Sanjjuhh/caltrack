@@ -15,11 +15,14 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,12 +30,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.caltrack.app.ui.CalTrackViewModel
+import com.caltrack.app.ui.screens.AddMealDialog
+import com.caltrack.app.ui.screens.ConfirmDeleteDialog
+import com.caltrack.app.ui.screens.EditMealDialog
+import com.caltrack.app.ui.screens.EditWeightDialog
 import com.caltrack.app.ui.screens.HistoryScreen
 import com.caltrack.app.ui.screens.LogWeightDialog
 import com.caltrack.app.ui.screens.ProfileScreen
@@ -57,7 +67,18 @@ fun CalTrackRoot(viewModel: CalTrackViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
+
+    val repeatWithFeedback = { meal: com.caltrack.app.data.local.entity.MealEntity ->
+        viewModel.repeatMeal(meal) { message ->
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+    }
 
     fun goSnap() {
         navController.navigate("snap") {
@@ -69,11 +90,17 @@ fun CalTrackRoot(viewModel: CalTrackViewModel) {
 
     val analyzeLauncher = { uri: Uri ->
         goSnap()
-        runCatching {
-            val (stored, bytes) = ImageStore.persistJpeg(context, uri)
-            viewModel.analyzeImage(stored, bytes)
-        }.onFailure {
-            viewModel.onImageError(it.message ?: "Could not read that image")
+        viewModel.prepareImageAnalysis(uri.toString())
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    ImageStore.persistJpeg(context, uri)
+                }
+            }.onSuccess { (stored, bytes) ->
+                viewModel.analyzeImage(stored, bytes)
+            }.onFailure {
+                viewModel.onImageError(it.message ?: "Could not read that image")
+            }
         }
     }
 
@@ -106,6 +133,7 @@ fun CalTrackRoot(viewModel: CalTrackViewModel) {
 
     Scaffold(
         containerColor = PageBackground,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
                 val current = navController.currentBackStackEntryAsState().value?.destination?.route
@@ -145,7 +173,19 @@ fun CalTrackRoot(viewModel: CalTrackViewModel) {
                     state = state,
                     onTakePhoto = { launchCamera() },
                     onUpload = { pickGallery.launch("image/*") },
-                    onLogWeight = { viewModel.openWeightDialog() }
+                    onQuickAdd = viewModel::openAddMeal,
+                    onLogWeight = { viewModel.openWeightDialog() },
+                    onEditGoals = {
+                        navController.navigate("profile") {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onRepeatMeal = repeatWithFeedback,
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onEditMeal = viewModel::openEditMeal,
+                    onDeleteMeal = viewModel::requestDeleteMeal
                 )
             }
             composable("snap") {
@@ -153,6 +193,7 @@ fun CalTrackRoot(viewModel: CalTrackViewModel) {
                     snap = state.snap,
                     onTakePhoto = { launchCamera() },
                     onGallery = { pickGallery.launch("image/*") },
+                    onManualEntry = viewModel::openAddMeal,
                     onTitleChange = viewModel::updateSnapTitle,
                     onMealType = viewModel::updateSnapMealType,
                     onTimeChange = viewModel::updateSnapTime,
@@ -183,8 +224,18 @@ fun CalTrackRoot(viewModel: CalTrackViewModel) {
             composable("history") {
                 HistoryScreen(
                     state = state,
+                    onViewModeChange = viewModel::setHistoryViewMode,
+                    onShiftWeek = viewModel::shiftWeek,
+                    onShiftMonth = viewModel::shiftMonth,
+                    onSelectReportDate = viewModel::selectReportDate,
                     onToggleDay = viewModel::toggleHistoryDay,
-                    onLogWeight = { viewModel.openWeightDialog() }
+                    onLogWeight = { viewModel.openWeightDialog() },
+                    onRepeatMeal = repeatWithFeedback,
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onEditMeal = viewModel::openEditMeal,
+                    onDeleteMeal = viewModel::requestDeleteMeal,
+                    onEditWeight = viewModel::openEditWeight,
+                    onDeleteWeight = viewModel::requestDeleteWeight
                 )
             }
             composable("profile") {
@@ -194,6 +245,10 @@ fun CalTrackRoot(viewModel: CalTrackViewModel) {
                     onWeight = viewModel::updateProfileWeight,
                     onAge = viewModel::updateProfileAge,
                     onSex = viewModel::updateProfileSex,
+                    onCalorieGoal = viewModel::updateProfileCalorieGoal,
+                    onProteinGoal = viewModel::updateProfileProteinGoal,
+                    onCarbsGoal = viewModel::updateProfileCarbsGoal,
+                    onFatsGoal = viewModel::updateProfileFatsGoal,
                     onSave = viewModel::saveProfile
                 )
             }
@@ -207,6 +262,55 @@ fun CalTrackRoot(viewModel: CalTrackViewModel) {
             onValueChange = viewModel::updateWeightDialogValue,
             onConfirm = viewModel::confirmWeightLog,
             onDismiss = viewModel::closeWeightDialog
+        )
+    }
+
+    state.addMealDraft?.let { draft ->
+        AddMealDialog(
+            draft = draft,
+            onTitleChange = viewModel::updateAddMealTitle,
+            onEstimate = viewModel::estimateAddMealFromText,
+            onMealTypeChange = viewModel::updateAddMealType,
+            onDateSelected = viewModel::updateAddMealDate,
+            onCaloriesChange = viewModel::updateAddMealCalories,
+            onProteinChange = viewModel::updateAddMealProtein,
+            onCarbsChange = viewModel::updateAddMealCarbs,
+            onFatsChange = viewModel::updateAddMealFats,
+            onConfirm = viewModel::saveAddedMeal,
+            onDismiss = viewModel::closeAddMeal
+        )
+    }
+
+    state.editMealDraft?.let { draft ->
+        EditMealDialog(
+            draft = draft,
+            onTitleChange = viewModel::updateEditMealTitle,
+            onMealTypeChange = viewModel::updateEditMealType,
+            onCaloriesChange = viewModel::updateEditMealCalories,
+            onProteinChange = viewModel::updateEditMealProtein,
+            onCarbsChange = viewModel::updateEditMealCarbs,
+            onFatsChange = viewModel::updateEditMealFats,
+            onDelete = { viewModel.requestDeleteMeal(draft.meal) },
+            onConfirm = viewModel::saveEditedMeal,
+            onDismiss = viewModel::closeEditMeal
+        )
+    }
+
+    state.editWeightDraft?.let { draft ->
+        EditWeightDialog(
+            draft = draft,
+            onValueChange = viewModel::updateEditWeightValue,
+            onDelete = { viewModel.requestDeleteWeight(draft.entry) },
+            onConfirm = viewModel::saveEditedWeight,
+            onDismiss = viewModel::closeEditWeight
+        )
+    }
+
+    state.deleteTarget?.let { target ->
+        ConfirmDeleteDialog(
+            target = target,
+            onConfirm = viewModel::confirmDelete,
+            onDismiss = viewModel::dismissDeleteConfirmation
         )
     }
 }

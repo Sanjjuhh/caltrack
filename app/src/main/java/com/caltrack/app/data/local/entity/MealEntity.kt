@@ -14,5 +14,6 @@ data class MealEntity(
     val proteinG: Int,
     val carbsG: Int,
     val fatsG: Int,
-    val imageUri: String?
+    val imageUri: String?,
+    val isFavorite: Boolean = false
 )

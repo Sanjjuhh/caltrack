@@ -1,6 +1,7 @@
 package com.caltrack.app.data.remote
 
 import android.util.Base64
+import android.util.Log
 import com.caltrack.app.BuildConfig
 import com.caltrack.app.domain.FoodEstimate
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +11,6 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.IOException
-import java.io.OutputStreamWriter
 import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.NoRouteToHostException
@@ -26,14 +26,7 @@ class GeminiApiException(
 ) : IOException(message, cause)
 
 class GeminiFoodAnalyzer {
-    suspend fun analyze(imageJpegBytes: ByteArray): FoodEstimate = withContext(Dispatchers.IO) {
-        val apiKey = BuildConfig.GEMINI_API_KEY.trim()
-        if (apiKey.isEmpty()) {
-            throw GeminiApiException(
-                "Gemini API key is missing. Add GEMINI_API_KEY to local.properties and rebuild the app."
-            )
-        }
-
+    suspend fun analyze(imageJpegBytes: ByteArray): FoodEstimate {
         val prompt = """
             Identify the food in this photo and estimate nutrition for the portion shown.
             Return JSON only with this exact shape:
@@ -50,73 +43,130 @@ class GeminiFoodAnalyzer {
         """.trimIndent()
 
         val imageB64 = Base64.encodeToString(imageJpegBytes, Base64.NO_WRAP)
+        val parts = JSONArray()
+            .put(JSONObject().put("text", prompt))
+            .put(
+                JSONObject().put(
+                    "inlineData",
+                    JSONObject()
+                        .put("mimeType", "image/jpeg")
+                        .put("data", imageB64)
+                )
+            )
+        return requestEstimate(parts, blockedSubject = "image")
+    }
+
+    suspend fun analyzeMealFromText(description: String): FoodEstimate {
+        val trimmed = description.trim()
+        if (trimmed.isEmpty()) {
+            throw GeminiApiException("Enter a meal description before estimating.")
+        }
+
+        val prompt = """
+            Estimate realistic nutrition values for the following meal description, including everyday portion sizes and Indian or local dishes (such as roti/chapati, paratha, dal, sabzi, rice, idli, dosa, poha, upma, paneer, biryani, chai, etc., and household measures like katori, bowl, plate, cup, or piece).
+            Meal description: "$trimmed"
+            Return JSON only with this exact shape:
+            {
+              "mealName": "short dish name",
+              "calories": 0,
+              "protein": 0,
+              "carbs": 0,
+              "fats": 0,
+              "confidence": 0.0
+            }
+            Use whole integers for calories and grams (protein, carbs, fats). confidence is 0 to 1.
+        """.trimIndent()
+
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        return requestEstimate(parts, blockedSubject = "meal description")
+    }
+
+    private suspend fun requestEstimate(
+        parts: JSONArray,
+        blockedSubject: String
+    ): FoodEstimate = withContext(Dispatchers.IO) {
+        val apiKey = BuildConfig.GEMINI_API_KEY.trim()
+        if (apiKey.isEmpty()) {
+            throw GeminiApiException(
+                "Gemini API key is missing. Add GEMINI_API_KEY to local.properties and rebuild the app."
+            )
+        }
+
         val requestJson = JSONObject()
             .put(
                 "contents",
                 JSONArray().put(
-                    JSONObject().put(
-                        "parts",
-                        JSONArray()
-                            .put(JSONObject().put("text", prompt))
-                            .put(
-                                JSONObject().put(
-                                    "inlineData",
-                                    JSONObject()
-                                        .put("mimeType", "image/jpeg")
-                                        .put("data", imageB64)
-                                )
-                            )
-                    )
+                    JSONObject().put("parts", parts)
                 )
             )
             .put(
                 "generationConfig",
                 JSONObject()
                     .put("responseMimeType", "application/json")
+                    .put(
+                        "thinkingConfig",
+                        JSONObject().put("thinkingLevel", "LOW")
+                    )
             )
 
+        val requestBytes = requestJson.toString().toByteArray(Charsets.UTF_8)
         val url = URL("$BASE_URL/$MODEL_NAME:generateContent")
+        var phase = "connecting"
+        val startMs = System.currentTimeMillis()
         val connection = try {
             (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 30_000
-                readTimeout = 60_000
+                connectTimeout = 15_000
+                readTimeout = 45_000
                 doOutput = true
+                useCaches = false
+                setFixedLengthStreamingMode(requestBytes.size)
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Connection", "close")
                 setRequestProperty("x-goog-api-key", apiKey)
             }
         } catch (e: IOException) {
-            throw GeminiApiException(mapNetworkError(e), e)
+            Log.w(TAG, "Connection setup failed after ${System.currentTimeMillis() - startMs}ms: ${e.javaClass.simpleName}: ${e.message}")
+            throw GeminiApiException(mapNetworkError(e, phase), e)
         }
 
         try {
-            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(requestJson.toString())
+            phase = "uploading"
+            connection.outputStream.use { out ->
+                out.write(requestBytes)
+                out.flush()
             }
+            phase = "waiting for response"
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+            Log.d(TAG, "Gemini responded HTTP $code in ${System.currentTimeMillis() - startMs}ms (payload=${requestBytes.size}B)")
             if (code !in 200..299) {
                 throw GeminiApiException(mapHttpError(code, body))
             }
-            parseEstimate(body)
+            parseEstimate(body, blockedSubject)
         } catch (e: GeminiApiException) {
             throw e
         } catch (e: IOException) {
-            throw GeminiApiException(mapNetworkError(e), e)
+            Log.w(TAG, "Gemini request failed during $phase after ${System.currentTimeMillis() - startMs}ms (payload=${requestBytes.size}B): ${e.javaClass.simpleName}: ${e.message}")
+            throw GeminiApiException(mapNetworkError(e, phase), e)
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun parseEstimate(rawResponse: String): FoodEstimate {
+    private fun parseEstimate(
+        rawResponse: String,
+        blockedSubject: String = "image"
+    ): FoodEstimate {
         return try {
             val root = JSONObject(rawResponse)
             val candidates = root.optJSONArray("candidates")
             if (candidates == null || candidates.length() == 0) {
                 val blockReason = root.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
                 val message = if (blockReason.isNotBlank()) {
-                    "This image could not be analyzed ($blockReason). Try a different photo."
+                    "This $blockedSubject could not be analyzed ($blockReason). Try rephrasing or enter details manually."
                 } else {
                     "Gemini returned an empty response. Please try again."
                 }
@@ -152,13 +202,36 @@ class GeminiFoodAnalyzer {
                 .trim()
 
             val json = JSONObject(cleaned)
+            val resolvedTitle = json.optString("title")
+                .ifBlank { json.optString("mealName") }
+                .ifBlank { json.optString("description") }
+            val resolvedDescription = json.optString("description")
+                .ifBlank { json.optString("mealName") }
+                .ifBlank { resolvedTitle }
+            val calories = json.optInt("calories", 0).coerceAtLeast(0)
+            val protein = when {
+                json.has("proteinG") && !json.isNull("proteinG") -> json.optInt("proteinG")
+                json.has("protein") && !json.isNull("protein") -> json.optInt("protein")
+                else -> 0
+            }.coerceAtLeast(0)
+            val carbs = when {
+                json.has("carbsG") && !json.isNull("carbsG") -> json.optInt("carbsG")
+                json.has("carbs") && !json.isNull("carbs") -> json.optInt("carbs")
+                else -> 0
+            }.coerceAtLeast(0)
+            val fats = when {
+                json.has("fatsG") && !json.isNull("fatsG") -> json.optInt("fatsG")
+                json.has("fats") && !json.isNull("fats") -> json.optInt("fats")
+                else -> 0
+            }.coerceAtLeast(0)
+
             FoodEstimate(
-                title = json.optString("title").ifBlank { json.optString("description") },
-                description = json.optString("description").ifBlank { json.optString("title") },
-                calories = json.optInt("calories"),
-                proteinG = json.optInt("proteinG"),
-                carbsG = json.optInt("carbsG"),
-                fatsG = json.optInt("fatsG"),
+                title = resolvedTitle,
+                description = resolvedDescription,
+                calories = calories,
+                proteinG = protein,
+                carbsG = carbs,
+                fatsG = fats,
                 confidence = if (json.has("confidence") && !json.isNull("confidence")) {
                     json.optDouble("confidence")
                 } else {
@@ -175,17 +248,29 @@ class GeminiFoodAnalyzer {
         }
     }
 
-    private fun mapNetworkError(error: IOException): String = when (error) {
+    private fun mapNetworkError(error: IOException, phase: String): String = when (error) {
         is UnknownHostException,
         is ConnectException,
         is NoRouteToHostException ->
-            "No internet connection. Please check your network and try again."
-        is SocketTimeoutException ->
-            "The request timed out. Please check your connection and try again."
+            "Could not reach Gemini servers. Please check your internet connection and try again."
+        is SocketTimeoutException -> when (phase) {
+            "waiting for response" ->
+                "Gemini took too long to respond. Please retry or enter details manually."
+            "uploading" ->
+                "Request upload timed out. Please try again."
+            else ->
+                "Connection to Gemini timed out. Please try again."
+        }
         is SSLException ->
-            "Secure connection failed. Please check your device date/time and network."
-        else ->
-            "Network error while contacting Gemini. Please check your connection and try again."
+            "Secure connection to Gemini failed (${error.javaClass.simpleName}). Check your device date/time and network."
+        else -> {
+            val detail = error.message?.trim()?.take(80).orEmpty()
+            if (detail.isNotEmpty()) {
+                "Request failed during $phase (${error.javaClass.simpleName}: $detail)."
+            } else {
+                "Request failed during $phase (${error.javaClass.simpleName}). Please try again."
+            }
+        }
     }
 
     private fun mapHttpError(code: Int, body: String): String {
@@ -235,6 +320,7 @@ class GeminiFoodAnalyzer {
     }
 
     companion object {
+        private const val TAG = "GeminiFoodAnalyzer"
         const val MODEL_NAME = "gemini-3.8-flash"
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 

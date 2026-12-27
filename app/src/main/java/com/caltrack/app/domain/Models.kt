@@ -1,5 +1,22 @@
 package com.caltrack.app.domain
 
+import java.time.LocalDate
+
+enum class HistoryViewMode(val label: String) {
+    Day("Day"),
+    Week("Week"),
+    Month("Month")
+}
+
+data class DailySummary(
+    val date: LocalDate,
+    val totalCalories: Int,
+    val totalProtein: Int,
+    val totalCarbs: Int,
+    val totalFats: Int,
+    val mealCount: Int
+)
+
 enum class MealType(val label: String) {
     Breakfast("Breakfast"),
     Lunch("Lunch"),
@@ -51,7 +68,8 @@ data class DayHistory(
     val carbsG: Int,
     val fatsG: Int,
     val weightKg: Double?,
-    val bmi: Double?
+    val bmi: Double?,
+    val weightEntries: List<com.caltrack.app.data.local.entity.WeightEntryEntity> = emptyList()
 )
 
 data class FoodEstimate(
